@@ -130,4 +130,4 @@ def gerar_pdf_bytes(
         pdf.ln()
         
     # Retorna os bytes do PDF em memória
-    return pdf.output()
+    return bytes(pdf.output())

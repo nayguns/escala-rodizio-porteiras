@@ -39,6 +39,11 @@ def agrupar_cultos_por_semana(
         if dia_nome in dias_map:
             dias_ativos.append((dias_map[dia_nome], dp["periodo"]))
 
+    # Mapeamento reverso para obter o dia em português com a capitalização correta
+    dias_pt = {
+        0: "Segunda", 1: "Terça", 2: "Quarta", 3: "Quinta", 4: "Sexta", 5: "Sábado", 6: "Domingo"
+    }
+
     # Gera todos os cultos no intervalo
     todos_cultos: List[Culto] = []
     data_atual = data_inicio
@@ -46,7 +51,7 @@ def agrupar_cultos_por_semana(
         for weekday_idx, periodo in dias_ativos:
             if data_atual.weekday() == weekday_idx:
                 todos_cultos.append(Culto(
-                    dia=data_atual.strftime("%A"),  # Nome do dia original
+                    dia=dias_pt[data_atual.weekday()],
                     periodo=periodo,
                     data=data_atual
                 ))
