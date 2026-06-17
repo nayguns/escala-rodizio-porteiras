@@ -1,0 +1,17 @@
+# Visual Companion files
+.superpowers/
+
+# Python virtual env and cache
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# IDE / System files
+.vscode/
+.idea/
+.DS_Store
+
+# Generated output files
+*.xlsx
+*.pdf
