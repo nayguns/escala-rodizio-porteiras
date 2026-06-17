@@ -1,0 +1,22 @@
+lista_porteiras:
+  - "Helena"
+  - "Margarete"
+  - "Marta"
+  - "Solange"
+  - "Terezinha"
+  - "Zildene"
+
+dias_periodo_funcionamento:
+  - dia: "Domingo"
+    periodo: "Manhã"
+  - dia: "Domingo"
+    periodo: "Noite"
+  - dia: "Terça"
+    periodo: "Noite"
+
+data_inicio: "2026-06-21"
+data_fim: "2026-08-31"
+
+escala_primeira_dupla:
+  - "Helena"
+  - "Zildene"
