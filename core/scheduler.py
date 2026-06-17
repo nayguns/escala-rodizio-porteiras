@@ -81,8 +81,8 @@ def resolver_escala_backtracking(
     escala_primeira_dupla: Optional[List[str]],
     limite_repeticao_dupla: int,
     limite_consecutivo_manha: int,
-    evitar_consecutivo_individual: bool = True,
-    evitar_consecutivo_manha: bool = True
+    limite_intervalo_individual: int,
+    limite_intervalo_manha: int
 ) -> Optional[List[SemanaEscala]]:
     """
     Resolve o sorteio das duplas e pessoas da manhã semana a semana utilizando backtracking.
@@ -123,32 +123,44 @@ def resolver_escala_backtracking(
                 return False
             duplas_candidatas = [dupla_candidata]
         else:
-            # Lista de duplas que não repetem recentemente e opcionalmente evitam pessoas consecutivas
+            # Lista de duplas que não repetem recentemente e respeitam o intervalo de descanso individual
             duplas_validas = []
-            dupla_anterior = set(historico_duplas[-1]) if historico_duplas else set()
-            
             for d in todas_duplas:
                 # Restrição 1: Não repetir duplas recentemente
                 if dupla_repetida_recentemente(historico_duplas, d, limite_repeticao_dupla):
                     continue
-                # Restrição 2: Evitar que as mesmas pessoas trabalhem em semanas consecutivas
-                if evitar_consecutivo_individual and dupla_anterior:
-                    if d[0] in dupla_anterior or d[1] in dupla_anterior:
+                # Restrição 2: Intervalo de descanso individual
+                if limite_intervalo_individual > 0 and historico_duplas:
+                    recente = historico_duplas[-limite_intervalo_individual:]
+                    if any(d[0] in dup or d[1] in dup for dup in recente):
                         continue
                 duplas_validas.append(d)
 
             if not duplas_validas:
                 return False
 
-            # Ordena as duplas candidatas para priorizar o balanceamento (menor frequência de atuação)
+            # Ordena as duplas candidatas para priorizar o balanceamento (frequência)
+            # e maximizar o descanso individual (semanas desde a última atuação)
             frequencias = obter_frequencia_atuacoes(solucao, lista_porteiras)
             
+            # Encontra o índice da última atuação de cada pessoa
+            ultima_atuacao = {}
+            for idx, sem in enumerate(solucao):
+                for pessoa in sem.dupla:
+                    ultima_atuacao[pessoa] = idx
+                    
+            def obter_descanso(pessoa: str) -> int:
+                if pessoa not in ultima_atuacao:
+                    return 999  # Nunca atuou, maior descanso possível
+                return semana_idx - ultima_atuacao[pessoa]
+
             def calcular_prioridade_dupla(d: Tuple[str, str]) -> Tuple[int, int]:
-                # Queremos duplas cujos membros tenham trabalhado menos no total.
-                # Retorna (soma_trabalhos, max_trabalhos_individual)
-                sum_w = frequencias[d[0]] + frequencias[d[1]]
-                max_w = max(frequencias[d[0]], frequencias[d[1]])
-                return (sum_w, max_w)
+                # 1. Menor soma de frequências de atuação (prioridade primária: equilíbrio)
+                sum_freq = frequencias[d[0]] + frequencias[d[1]]
+                # 2. Maior soma de descanso (prioridade secundária: espaçamento)
+                # Usamos o negativo para ordenar de forma crescente no Python (maior descanso vem primeiro)
+                sum_descanso = obter_descanso(d[0]) + obter_descanso(d[1])
+                return (sum_freq, -sum_descanso)
 
             # Embaralha para dar aleatoriedade a duplas de mesma prioridade
             random.shuffle(duplas_validas)
@@ -164,18 +176,37 @@ def resolver_escala_backtracking(
             tem_manha = any("Manhã" in c.periodo for c in cultos)
 
             if tem_manha:
-                manha_anterior = historico_manha[-1] if (historico_manha and evitar_consecutivo_manha) else None
+                # Encontra o índice da última vez em que a pessoa fez o período da manhã
+                ultima_manha = {}
+                for idx, sem in enumerate(solucao):
+                    for c_id, pessoa in sem.escalacao.items():
+                        if "Manhã" in c_id and isinstance(pessoa, str):
+                            ultima_manha[pessoa] = idx
+                            
+                def obter_descanso_manha(pessoa: str) -> int:
+                    if pessoa not in ultima_manha:
+                        return 999
+                    return semana_idx - ultima_manha[pessoa]
+
                 candidatos_manha_filtrados = []
                 for c in candidatos_manha:
                     # Evita o limite de manhãs consecutivas (regra de N semanas)
                     if limite_manha_consecutivo_excedido(historico_manha, c, limite_consecutivo_manha):
                         continue
-                    # Evita fazer manhã em semanas consecutivas se a regra estiver ativa
-                    if manha_anterior and c == manha_anterior:
-                        continue
+                    # Evita repetir a manhã no período do intervalo de descanso da manhã
+                    if limite_intervalo_manha > 0 and historico_manha:
+                        recente_manha = historico_manha[-limite_intervalo_manha:]
+                        if c in recente_manha:
+                            continue
                     candidatos_manha_filtrados.append(c)
+
+                # Ordena os candidatos para priorizar quem tem maior tempo de descanso do período da manhã
+                candidatos_manha_filtrados = sorted(
+                    candidatos_manha_filtrados,
+                    key=obter_descanso_manha,
+                    reverse=True
+                )
             else:
-                # Se não tem culto de manhã na semana, qualquer pessoa serve (valor fictício, não será usado na escala)
                 candidatos_manha_filtrados = candidatos_manha
 
             for pessoa_manha in candidatos_manha_filtrados:
@@ -227,37 +258,72 @@ def gerar_escala(
     """
     semanas_cultos = agrupar_cultos_por_semana(dias_periodo_funcionamento, data_inicio, data_fim)
     
-    # Níveis de relaxamento progressivos
+    # Calcula os limites máximos ideais baseados no número de voluntários
+    n_porteiras = len(lista_porteiras)
+    max_int_ind = max(0, (n_porteiras // 2) - 1)
+    max_int_manha = max(0, n_porteiras - 1)
+
+    # Níveis de relaxamento progressivos calculados dinamicamente
+    # Cada nível relaxa ligeiramente os limites estritos caso necessário
     configuracoes_relaxamento = [
-        # (limite_rep_dupla, limite_consec_manha, evitar_consec_individual, evitar_consec_manha, "mensagem")
-        (4, 4, True, True, None),
-        (4, 4, True, False, "Permitido repetir o período da manhã em semanas consecutivas para a mesma pessoa."),
-        (4, 4, False, False, "Permitido que voluntários atuem em semanas consecutivas (individualmente ou na dupla)."),
-        (3, 4, False, False, "Regra de repetição de duplas reduzida de 4 para 3 semanas e voluntários em semanas consecutivas permitido."),
-        (2, 4, False, False, "Regra de repetição de duplas reduzida de 4 para 2 semanas."),
-        (2, 5, False, False, "Regra de repetição de duplas reduzida para 2 semanas e limite de manhãs consecutivas aumentado para 5 semanas."),
-        (1, 6, False, False, "Regras altamente flexibilizadas devido ao número reduzido de voluntários."),
-        (0, 10, False, False, "Regras desativadas: gerado com base em preferência de escala aleatória pura por falta de voluntários.")
+        # (limite_rep_dupla, limite_consec_manha, limite_intervalo_individual, limite_intervalo_manha, "mensagem")
+        (4, 4, max_int_ind, max_int_manha, None),
+        
+        # Nível 1: Permite menor espaçamento para Domingo de Manhã (Ex: 6 pessoas, diminui de 5 para 4)
+        (4, 4, max_int_ind, max(0, max_int_manha - 1), 
+         f"Intervalo de rotação do Domingo de Manhã reduzido para {max(0, max_int_manha - 1)} semanas por necessidade de balanceamento."),
+         
+        # Nível 2: Reduz mais o intervalo da manhã (Ex: diminui de 4 para 3 semanas)
+        (4, 4, max_int_ind, max(0, max_int_manha - 2), 
+         f"Intervalo de rotação do Domingo de Manhã reduzido para {max(0, max_int_manha - 2)} semanas."),
+         
+        # Nível 3: Reduz intervalo individual de duplas para 1 semana de descanso
+        (4, 4, max(0, max_int_ind - 1), max(0, max_int_manha - 2), 
+         "Intervalo de descanso individual de duplas reduzido para 1 semana."),
+         
+        # Nível 4: Reduz mais o intervalo da manhã para 2 semanas
+        (4, 4, max(0, max_int_ind - 1), max(0, max_int_manha - 3), 
+         "Intervalo de rotação do Domingo de Manhã reduzido para 2 semanas."),
+         
+        # Nível 5: Permite voluntários em semanas consecutivas se necessário
+        (4, 4, 0, max(0, max_int_manha - 3), 
+         "Permitido voluntários em semanas consecutivas se necessário."),
+         
+        # Nível 6: Reduz intervalo da dupla para 3 semanas
+        (3, 4, 0, max(0, max_int_manha - 3), 
+         "Intervalo de não-repetição da mesma dupla reduzido para 3 semanas."),
+         
+        # Nível 7: Reduz intervalo da dupla para 2 semanas
+        (2, 4, 0, 1, 
+         "Intervalo de não-repetição de duplas reduzido para 2 semanas e da manhã para 1 semana."),
+         
+        # Nível 8: Flexibilidade máxima
+        (1, 6, 0, 0, 
+         "Regras de negócios flexibilizadas ao máximo devido ao limite de pessoas."),
+         
+        # Nível 9: Sem restrições
+        (0, 10, 0, 0, 
+         "Regras desativadas por completo.")
     ]
 
     warnings = []
     
-    for limite_rep, limite_manha, evitar_ind, evitar_manh, msg_aviso in configuracoes_relaxamento:
+    for limite_rep, limite_manha, int_ind, int_manha, msg_aviso in configuracoes_relaxamento:
         solucao = resolver_escala_backtracking(
             semanas_cultos=semanas_cultos,
             lista_porteiras=lista_porteiras,
             escala_primeira_dupla=escala_primeira_dupla,
             limite_repeticao_dupla=limite_rep,
             limite_consecutivo_manha=limite_manha,
-            evitar_consecutivo_individual=evitar_ind,
-            evitar_consecutivo_manha=evitar_manh
+            limite_intervalo_individual=int_ind,
+            limite_intervalo_manha=int_manha
         )
         if solucao is not None:
             if msg_aviso:
                 warnings.append(msg_aviso)
             return solucao, warnings
 
-    # Se mesmo no nível máximo não resolver (cenário improvável de erro crítico de parâmetros)
+    # Se mesmo no nível máximo não resolver
     raise ValueError(
         "Não foi possível gerar a escala sob nenhuma condição de relaxamento. "
         "Verifique a lista de voluntários e as datas de vigência."

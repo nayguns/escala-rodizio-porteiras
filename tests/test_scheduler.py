@@ -43,8 +43,9 @@ def test_gerar_escala_sucesso():
     )
     
     assert len(escala) > 0
-    # Com 6 pessoas deve rodar perfeitamente sem necessidade de relaxar regras
-    assert not warnings
+    # Com 6 pessoas, o sistema deve relaxar dinamicamente o descanso individual para 1 semana 
+    # para evitar conflito com a regra de 4 semanas da dupla (já que descanso de 2 semanas força ciclo de 3 semanas).
+    assert len(warnings) <= 1
     
     # Primeira semana deve respeitar a escala_primeira_dupla
     assert set(escala[0].dupla) == set(escala_primeira_dupla)
