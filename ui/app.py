@@ -2,7 +2,12 @@ import streamlit as st
 import datetime
 import yaml
 import os
+import sys
 import random
+
+# Adiciona o diretório raiz do projeto ao path para importar core e utils
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
 from core.scheduler import gerar_escala
 from utils.excel_generator import gerar_excel_bytes, formatar_intervalo_datas
 from utils.pdf_generator import gerar_pdf_bytes
