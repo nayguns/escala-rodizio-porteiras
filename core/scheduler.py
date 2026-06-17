@@ -188,11 +188,14 @@ def resolver_escala_backtracking(
                     else:
                         escalacao_cultos[nome_exibicao] = list(dupla)
 
-                # Cria o objeto da semana
+                # Cria o objeto da semana com as datas de funcionamento reais daquela semana (do primeiro ao último culto)
+                data_ini_real = cultos[0].data if cultos else domingo
+                data_fim_real = cultos[-1].data if cultos else sabado
+                
                 semana_escala = SemanaEscala(
                     numero=numero_semana,
-                    data_inicio=domingo,
-                    data_fim=sabado,
+                    data_inicio=data_ini_real,
+                    data_fim=data_fim_real,
                     dupla=list(dupla),
                     escalacao=escalacao_cultos
                 )

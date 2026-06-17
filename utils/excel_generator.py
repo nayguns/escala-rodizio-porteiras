@@ -19,7 +19,9 @@ def formatar_intervalo_datas(semana: SemanaEscala) -> str:
     mes_ini = meses[ini.month]
     mes_fim = meses[fim.month]
     
-    if ini.month == fim.month:
+    if ini == fim:
+        return f"{ini.day:02d}/{mes_ini}"
+    elif ini.month == fim.month:
         return f"{ini.day:02d}-{fim.day:02d}/{mes_ini}"
     else:
         return f"{ini.day:02d}/{mes_ini}-{fim.day:02d}/{mes_fim}"
