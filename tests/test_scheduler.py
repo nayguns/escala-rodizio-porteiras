@@ -69,7 +69,18 @@ def test_gerar_escala_sucesso():
         for j in range(max(0, i - 4), i):
             assert set(historico_duplas[i]) != set(historico_duplas[j]), f"Dupla repetida muito rápido: {historico_duplas[i]} na semana {i+1} e {j+1}"
             
-    # Limite de 4 semanas consecutivas no culto da manhã
+    # Garantia de não repetição de indivíduos em semanas consecutivas
+    for i in range(1, len(historico_duplas)):
+        p1 = set(historico_duplas[i])
+        p0 = set(historico_duplas[i-1])
+        # Nenhuma intersecção entre a dupla da semana atual e a dupla da semana anterior
+        assert not p1.intersection(p0), f"Pessoa escalada em semanas consecutivas: {p1.intersection(p0)} nas semanas {i} e {i+1}"
+
+    # Garantia de não repetição da mesma pessoa na manhã em semanas consecutivas
+    for i in range(1, len(historico_manha)):
+        assert historico_manha[i] != historico_manha[i-1], f"Pessoa {historico_manha[i]} na manhã em semanas consecutivas ({i} e {i+1})"
+
+    # Limite de 4 semanas consecutivas no culto da manhã (ainda mantido por redundância)
     for i in range(len(historico_manha)):
         if i >= 4:
             ultimos_cinco = historico_manha[i-4:i+1]

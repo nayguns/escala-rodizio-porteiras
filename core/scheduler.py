@@ -80,7 +80,9 @@ def resolver_escala_backtracking(
     lista_porteiras: List[str],
     escala_primeira_dupla: Optional[List[str]],
     limite_repeticao_dupla: int,
-    limite_consecutivo_manha: int
+    limite_consecutivo_manha: int,
+    evitar_consecutivo_individual: bool = True,
+    evitar_consecutivo_manha: bool = True
 ) -> Optional[List[SemanaEscala]]:
     """
     Resolve o sorteio das duplas e pessoas da manhã semana a semana utilizando backtracking.
@@ -121,11 +123,19 @@ def resolver_escala_backtracking(
                 return False
             duplas_candidatas = [dupla_candidata]
         else:
-            # Lista de duplas que não repetem recentemente
+            # Lista de duplas que não repetem recentemente e opcionalmente evitam pessoas consecutivas
             duplas_validas = []
+            dupla_anterior = set(historico_duplas[-1]) if historico_duplas else set()
+            
             for d in todas_duplas:
-                if not dupla_repetida_recentemente(historico_duplas, d, limite_repeticao_dupla):
-                    duplas_validas.append(d)
+                # Restrição 1: Não repetir duplas recentemente
+                if dupla_repetida_recentemente(historico_duplas, d, limite_repeticao_dupla):
+                    continue
+                # Restrição 2: Evitar que as mesmas pessoas trabalhem em semanas consecutivas
+                if evitar_consecutivo_individual and dupla_anterior:
+                    if d[0] in dupla_anterior or d[1] in dupla_anterior:
+                        continue
+                duplas_validas.append(d)
 
             if not duplas_validas:
                 return False
@@ -154,10 +164,16 @@ def resolver_escala_backtracking(
             tem_manha = any("Manhã" in c.periodo for c in cultos)
 
             if tem_manha:
-                candidatos_manha_filtrados = [
-                    c for c in candidatos_manha 
-                    if not limite_manha_consecutivo_excedido(historico_manha, c, limite_consecutivo_manha)
-                ]
+                manha_anterior = historico_manha[-1] if (historico_manha and evitar_consecutivo_manha) else None
+                candidatos_manha_filtrados = []
+                for c in candidatos_manha:
+                    # Evita o limite de manhãs consecutivas (regra de N semanas)
+                    if limite_manha_consecutivo_excedido(historico_manha, c, limite_consecutivo_manha):
+                        continue
+                    # Evita fazer manhã em semanas consecutivas se a regra estiver ativa
+                    if manha_anterior and c == manha_anterior:
+                        continue
+                    candidatos_manha_filtrados.append(c)
             else:
                 # Se não tem culto de manhã na semana, qualquer pessoa serve (valor fictício, não será usado na escala)
                 candidatos_manha_filtrados = candidatos_manha
@@ -208,26 +224,30 @@ def gerar_escala(
     """
     semanas_cultos = agrupar_cultos_por_semana(dias_periodo_funcionamento, data_inicio, data_fim)
     
-    # Níveis de relaxamento
+    # Níveis de relaxamento progressivos
     configuracoes_relaxamento = [
-        # (limite_repeticao_dupla, limite_consecutivo_manha, "mensagem de aviso")
-        (4, 4, None),
-        (3, 4, "Regra de repetição de duplas reduzida de 4 para 3 semanas."),
-        (2, 4, "Regra de repetição de duplas reduzida de 4 para 2 semanas."),
-        (2, 5, "Regra de repetição de duplas reduzida para 2 semanas e limite de manhãs consecutivas aumentado para 5 semanas."),
-        (1, 6, "Regras altamente flexibilizadas: repetição de duplas em 1 semana e limite de manhãs consecutivas de 6 semanas."),
-        (0, 10, "Regras desativadas: gerado com base em preferência de escala aleatória pura por falta de voluntários.")
+        # (limite_rep_dupla, limite_consec_manha, evitar_consec_individual, evitar_consec_manha, "mensagem")
+        (4, 4, True, True, None),
+        (4, 4, True, False, "Permitido repetir o período da manhã em semanas consecutivas para a mesma pessoa."),
+        (4, 4, False, False, "Permitido que voluntários atuem em semanas consecutivas (individualmente ou na dupla)."),
+        (3, 4, False, False, "Regra de repetição de duplas reduzida de 4 para 3 semanas e voluntários em semanas consecutivas permitido."),
+        (2, 4, False, False, "Regra de repetição de duplas reduzida de 4 para 2 semanas."),
+        (2, 5, False, False, "Regra de repetição de duplas reduzida para 2 semanas e limite de manhãs consecutivas aumentado para 5 semanas."),
+        (1, 6, False, False, "Regras altamente flexibilizadas devido ao número reduzido de voluntários."),
+        (0, 10, False, False, "Regras desativadas: gerado com base em preferência de escala aleatória pura por falta de voluntários.")
     ]
 
     warnings = []
     
-    for limite_rep, limite_manha, msg_aviso in configuracoes_relaxamento:
+    for limite_rep, limite_manha, evitar_ind, evitar_manh, msg_aviso in configuracoes_relaxamento:
         solucao = resolver_escala_backtracking(
             semanas_cultos=semanas_cultos,
             lista_porteiras=lista_porteiras,
             escala_primeira_dupla=escala_primeira_dupla,
             limite_repeticao_dupla=limite_rep,
-            limite_consecutivo_manha=limite_manha
+            limite_consecutivo_manha=limite_manha,
+            evitar_consecutivo_individual=evitar_ind,
+            evitar_consecutivo_manha=evitar_manh
         )
         if solucao is not None:
             if msg_aviso:
